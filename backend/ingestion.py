@@ -59,6 +59,7 @@ def extract_text(file_path: str) -> str:
 
 
 # Chunking happend here where the extracted text is split into parent and child chunks.
+# splits the text into ~2000-char parent sections, then each parent into ~350-char child chunks; tags every child with its parent_id
 
 def build_parent_child_chunks(text: str, source_name: str) -> tuple[List[Dict], List[Dict]]:
     parents = []
@@ -72,17 +73,17 @@ def build_parent_child_chunks(text: str, source_name: str) -> tuple[List[Dict], 
 
 
 # Local parent docstore (JSON — you can swap it for SQLite/Redis for heavier workloads)
-
+# reads parent_store.json off disk into a dict.
 def _load_parent_store() -> dict:  # this function loads the parent store
     if PARENT_STORE_PATH.exists():
         return json.loads(PARENT_STORE_PATH.read_text())
     return {}
 
-
+# writes the updated parent dict back to parent_store.json.
 def _save_parent_store(store: dict) -> None: # this fucntion saves the loaded parent data
     PARENT_STORE_PATH.write_text(json.dumps(store))
 
-
+#looks up one parent chunk's full text by id (used later, at generation time).
 def get_parent(parent_id: str) -> Dict: # this returns the parent id
     return _load_parent_store().get(parent_id, {})
 
@@ -101,6 +102,8 @@ Stores the search points (qdrant.upsert): For every small snippet of text (child
   - The chunk's text and metadata (payload).
 
   - A reference ID (parent_id) pointing back to the larger parent section stored in the JSON file.
+
+creates the Qdrant collection (with dense + sparse named vector fields) if it doesn't already exist.
 """
 
 def ensure_collection():
@@ -115,12 +118,13 @@ def ensure_collection():
         )
 
 
-def list_sources() -> List[str]:
+def list_sources() -> List[str]: #returns the deduplicated list of filenames currently indexed, read from the parent store.
     store = _load_parent_store()
     return sorted({p["source"] for p in store.values()})
 
 
 # Full ingestion pipeline for one uploaded file
+# the orchestrator: calls extract_text → build_parent_child_chunks → saves parents via _save_parent_store → embeds children (dense + sparse) → upserts them into Qdrant.
 def index_document(file_path : str, source_name : str) -> Dict:
     ensure_collection()
 
