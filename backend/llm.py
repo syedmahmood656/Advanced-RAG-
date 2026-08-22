@@ -11,41 +11,58 @@ to switch b/w models just change the variable - LLM_BACKEND in config.py file
                         (defaults to a small 1.5B model so it runs on modest hardware).
 """
 
+#get_llm() — factory that returns either an HF Inference API chat model or a local transformers pipeline, based on the LLM_BACKEND setting. Called once; the result (llm) is reused everywhere.
+
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint, HuggingFacePipeline
-from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline 
+from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
 
 from configs import settings
 
 
 def get_llm():
-    if settings.LLM_BACKEND == "hf_inference_api":
+    if settings.LLM_BACKEND == "gemini":
+        if not settings.GOOGLE_API_KEY:
+            raise RuntimeError(
+                "LLM_BACKEND=gemini requires GOOGLE_API_KEY to be set in your environment/settings."
+            )
+        return ChatGoogleGenerativeAI(
+            model=getattr(settings, "GEMINI_MODEL", "gemini-1.5-flash"),  # e.g. "gemini-1.5-flash" or your target model ID
+            google_api_key=settings.GOOGLE_API_KEY,
+            temperature=0.1,
+            max_output_tokens=800,
+        )
+
+    elif settings.LLM_BACKEND == "hf_inference_api":
         if not settings.HF_TOKEN:
             raise RuntimeError(
-            "LLM_BACKEND=hf_inference_api requires a free HF_TOKEN env var. "
-            "Get one at https://huggingface.co/settings/tokens, or set "
-            "LLM_BACKEND=local_transformers to run fully offline instead."
+                "LLM_BACKEND=hf_inference_api requires a free HF_TOKEN env var. "
+                "Get one at https://huggingface.co/settings/tokens, or set "
+                "LLM_BACKEND=local_transformers to run fully offline instead."
             )
         endpoint = HuggingFaceEndpoint(
             repo_id=settings.HF_LLM_MODEL,
-            huggingfacehub_api_token= settings.HF_TOKEN,
+            huggingfacehub_api_token=settings.HF_TOKEN,
             temperature=0.1,
             max_new_tokens=800,
         )
         return ChatHuggingFace(llm=endpoint)
+
     elif settings.LLM_BACKEND == "local_transformers":
         tokenizer = AutoTokenizer.from_pretrained(settings.LOCAL_LLM_MODEL)
-        model = AutoModelForCausalLM.from_pretrained(settings.LOCAL_LLM_MODEL,device_map = "auto")
+        model = AutoModelForCausalLM.from_pretrained(
+            settings.LOCAL_LLM_MODEL, device_map="auto"
+        )
         pipe = pipeline(
             model=model,
-                        tokenizer=tokenizer,
-                        max_new_tokens=800,
-                        temperature=0.1,
-                        do_sample=False,
+            tokenizer=tokenizer,
+            max_new_tokens=800,
+            temperature=0.1,
+            do_sample=False,
         )
-        return ChatHuggingFace(llm = HuggingFacePipeline(pipeline=pipe))
+        return ChatHuggingFace(llm=HuggingFacePipeline(pipeline=pipe))
 
-    raise ValueError (f"unknown llm {settings.LLM_BACKEND} ")
-
+    raise ValueError(f"unknown llm {settings.LLM_BACKEND}")
 
 
 # Singleton — loaded once at app startup, reused across requests

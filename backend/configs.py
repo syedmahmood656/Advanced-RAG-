@@ -1,4 +1,7 @@
 from pydantic_settings import BaseSettings
+import os
+from dotenv import load_dotenv
+load_dotenv()
 
 class Settings(BaseSettings):
     # vector database configuration
@@ -15,8 +18,9 @@ class Settings(BaseSettings):
     # LLM backend switch 
     # "hf_inference_api": free HuggingFace Inference API, needs a free HF_TOKEN, no local GPU needed
     # "local_transformers": fully offline, runs entirely on your machine/container
-    LLM_BACKEND: str = "hf_inference_api"
+    LLM_BACKEND: str = "gemini"
     HF_TOKEN: str = ""
+    GOOGLE_API_KEY = os.getenv('GOOGLE_API_KEY')
     HF_LLM_MODEL: str = "Qwen/Qwen2.5-7B-Instruct"          # used if LLM_BACKEND=hf_inference_api
     LOCAL_LLM_MODEL: str = "Qwen/Qwen2.5-1.5B-Instruct"      # used if LLM_BACKEND=local_transformers
 
