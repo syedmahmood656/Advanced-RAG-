@@ -17,7 +17,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint, HuggingFacePipeline
 from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
 
-from configs import settings
+from config import settings
 
 
 def get_llm():
@@ -27,7 +27,7 @@ def get_llm():
                 "LLM_BACKEND=gemini requires GOOGLE_API_KEY to be set in your environment/settings."
             )
         return ChatGoogleGenerativeAI(
-            model=getattr(settings, "GEMINI_MODEL", "gemini-1.5-flash"),  # e.g. "gemini-1.5-flash" or your target model ID
+            model=getattr(settings, "GEMINI_MODEL", "gemini-3.6-flash"),  # e.g. "gemini-1.5-flash" or your target model ID
             google_api_key=settings.GOOGLE_API_KEY,
             temperature=0.1,
             max_output_tokens=800,
@@ -63,6 +63,30 @@ def get_llm():
         return ChatHuggingFace(llm=HuggingFacePipeline(pipeline=pipe))
 
     raise ValueError(f"unknown llm {settings.LLM_BACKEND}")
+
+
+
+def extract_text(response) -> str:
+    """
+    Normalize an LLM response's .content to a plain string.
+ 
+    HuggingFace backends always return .content as a str. Gemini (via
+    ChatGoogleGenerativeAI) sometimes returns .content as a list of parts
+    instead — e.g. [{"type": "text", "text": "..."}] or ["...", "..."].
+    Every call site should go through this instead of touching .content directly.
+    """
+    content = response.content
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict):
+                parts.append(part.get("text", ""))
+        return "".join(parts)
+    return str(content)
 
 
 # Singleton — loaded once at app startup, reused across requests

@@ -1,4 +1,6 @@
 """
+LangGraph orchestration for the NotebookLM-style RAG pipeline.
+
 Flow:
   transform_query -> hybrid_retrieve -> rerank -> grade_relevance
       -> [enough relevant chunks]   -> generate -> self_check_faithfulness -> END
@@ -8,26 +10,19 @@ Flow:
 Deliberately NO web-search fallback: if the uploaded PDFs/TXTs don't contain the
 answer, the system says so explicitly rather than reaching outside the corpus.
 """
+import json
+import re
 
 from typing import TypedDict, List, Dict
 from langgraph.graph import StateGraph, END
 from sentence_transformers import CrossEncoder
-from qdrant_client import QdrantClient, models
+from qdrant_client import models
 
-from configs import settings
+from config import settings
+from vector_store import qdrant
 from ingestion import dense_embedder, sparse_embedder, get_parent
-from llm import llm
+from llm import llm, extract_text
 
-from typing import TypedDict, List, Dict
-from langgraph.graph import StateGraph, END
-from sentence_transformers import CrossEncoder
-from qdrant_client import QdrantClient, models
-
-from configs import settings
-from ingestion import dense_embedder, sparse_embedder, get_parent
-from llm import llm
-
-qdrant = QdrantClient(url=settings.QDRANT_URL)
 reranker = CrossEncoder(settings.RERANKER_MODEL)
 
 
@@ -41,20 +36,23 @@ class RAGState(TypedDict):
     status: str                 # "answered" | "insufficient_context"
 
 
-
+# ---------------------------------------------------------------------------
 # Node: query transformation (lightweight rewrite for retrieval)
+# ---------------------------------------------------------------------------
 def transform_query(state: RAGState) -> RAGState:
     prompt = (
         "Rewrite this question to be maximally specific for searching a set of "
         "uploaded PDF/text documents. Return ONLY the rewritten question, nothing else.\n"
         f"Question: {state['original_question']}"
     )
-    rewritten = llm.invoke(prompt).content.strip()
+    rewritten = extract_text(llm.invoke(prompt)).strip()
     state["question"] = rewritten or state["original_question"]
     return state
 
 
+# ---------------------------------------------------------------------------
 # Node: hybrid retrieval (dense + sparse -> Qdrant native RRF fusion)
+# ---------------------------------------------------------------------------
 def hybrid_retrieve(state: RAGState) -> RAGState:
     query = state["question"]
     dense_vec = dense_embedder.embed_query(query)
@@ -76,8 +74,9 @@ def hybrid_retrieve(state: RAGState) -> RAGState:
     return state
 
 
-
+# ---------------------------------------------------------------------------
 # Node: cross-encoder reranking
+# ---------------------------------------------------------------------------
 def rerank(state: RAGState) -> RAGState:
     if not state["chunks"]:
         return state
@@ -88,21 +87,37 @@ def rerank(state: RAGState) -> RAGState:
     return state
 
 
-
+# ---------------------------------------------------------------------------
 # Node: LLM relevance grading (Corrective-RAG style filter)
-GRADE_PROMPT = (
-    "Question: {q}\nDocument excerpt: {d}\n\n"
-    "Does this excerpt help answer the question? Reply with exactly one word: yes or no."
+# ---------------------------------------------------------------------------
+GRADE_PROMPT_BATCH = (
+    "Question: {q}\n\n"
+    "Below are numbered document excerpts. For each one, decide if it helps answer "
+    "the question. Respond with ONLY a JSON array of the numbers of the excerpts "
+    "that ARE relevant, nothing else. Example: [1, 3]\n"
+    "If none are relevant, respond with: []\n\n"
+    "Excerpts:\n{excerpts}"
 )
+
+def _parse_relevant_indices(raw: str, n: int) -> list[int]:
+    match = re.search(r"\[.*?\]", raw, re.DOTALL)
+    if not match:
+        return []
+    try:
+        indices = json.loads(match.group(0))
+        return [i for i in indices if isinstance(i, int) and 1 <= i <= n]
+    except (json.JSONDecodeError, TypeError):
+        return []
 
 
 def grade_relevance(state: RAGState) -> RAGState:
-    graded = []
-    for c in state["chunks"]:
-        verdict = llm.invoke(GRADE_PROMPT.format(q=state["question"], d=c["text"])).content.strip().lower()
-        if "yes" in verdict:
-            graded.append(c)
-    state["chunks"] = graded
+    if not state["chunks"]:
+        return state
+    excerpts = "\n\n".join(f"[{i + 1}] {c['text']}" for i, c in enumerate(state["chunks"]))
+    prompt = GRADE_PROMPT_BATCH.format(q=state["question"], excerpts=excerpts)
+    raw = extract_text(llm.invoke(prompt)).strip()
+    relevant = _parse_relevant_indices(raw, len(state["chunks"]))
+    state["chunks"] = [state["chunks"][i - 1] for i in relevant]
     return state
 
 
@@ -120,13 +135,14 @@ def refine_query(state: RAGState) -> RAGState:
         "Propose a broader or differently-phrased version of this question. Return ONLY the new question.\n"
         f"Original question: {state['original_question']}\nPrevious attempt: {state['question']}"
     )
-    state["question"] = llm.invoke(prompt).content.strip()
+    state["question"] = extract_text(llm.invoke(prompt)).strip()
     state["retries"] += 1
     return state
 
 
-
+# ---------------------------------------------------------------------------
 # Node: insufficient context (explicit refusal — NO web fallback)
+# ---------------------------------------------------------------------------
 def insufficient_context(state: RAGState) -> RAGState:
     state["answer"] = (
         "I couldn't find information about this in the uploaded documents. "
@@ -137,8 +153,9 @@ def insufficient_context(state: RAGState) -> RAGState:
     return state
 
 
-
+# ---------------------------------------------------------------------------
 # Node: grounded generation with parent-context expansion + citations
+# ---------------------------------------------------------------------------
 GENERATE_PROMPT = (
     "Answer the question using ONLY the context below. Every claim must be traceable to the "
     "context. Cite sources inline using [source: <filename>]. If the context is insufficient "
@@ -157,14 +174,15 @@ def generate(state: RAGState) -> RAGState:
 
     context = "\n\n---\n\n".join(f"[source: {p['source']}]\n{p['text']}" for p in seen_parents.values())
     prompt = GENERATE_PROMPT.format(context=context, question=state["original_question"])
-    state["answer"] = llm.invoke(prompt).content
+    state["answer"] = extract_text(llm.invoke(prompt))
     state["citations"] = [{"source": p["source"], "excerpt": p["text"][:300]} for p in seen_parents.values()]
     state["status"] = "answered"
     return state
 
 
-
+# ---------------------------------------------------------------------------
 # Node: faithfulness self-check (regenerate if unsupported claims detected)
+# ---------------------------------------------------------------------------
 FAITHFULNESS_PROMPT = (
     "Context:\n{context}\n\nAnswer:\n{answer}\n\n"
     "Does every factual claim in the Answer come directly from the Context? "
@@ -176,18 +194,20 @@ def self_check_faithfulness(state: RAGState) -> RAGState:
     if state["status"] != "answered":
         return state
     context = "\n\n".join(c["excerpt"] for c in state["citations"])
-    verdict = llm.invoke(FAITHFULNESS_PROMPT.format(context=context, answer=state["answer"])).content.lower()
+    verdict = extract_text(llm.invoke(FAITHFULNESS_PROMPT.format(context=context, answer=state["answer"]))).lower()
     if "hallucinated" in verdict:
         correction_prompt = (
             f"Your previous answer contained claims not supported by the context. "
             f"Regenerate the answer using ONLY this context, and explicitly note any gaps.\n\n"
             f"Context:\n{context}\n\nQuestion: {state['original_question']}"
         )
-        state["answer"] = llm.invoke(correction_prompt).content
+        state["answer"] = extract_text(llm.invoke(correction_prompt))
     return state
 
 
+# ---------------------------------------------------------------------------
 # Graph assembly
+# ---------------------------------------------------------------------------
 def build_graph():
     graph = StateGraph(RAGState)
     graph.add_node("transform_query", transform_query)

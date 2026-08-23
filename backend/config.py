@@ -5,8 +5,13 @@ load_dotenv()
 
 class Settings(BaseSettings):
     # vector database configuration
+    QDRANT_MODE: str = "embedded"
+    QDRANT_PATH: str = "./qdrant_local_data"
+
     QDRANT_URL: str = "http://localhost:6333"
-    QDRANT_COLLECTION_NAME: str = "notebooklm_docs"
+    COLLECTION_NAME: str = "notebooklm_docs"
+
+    ENABLE_SELF_CHECK: bool = True
 
     # Embeddings (HuggingFace, matches request: sentence-transformers/all-MiniLM-L6-v2) 
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
@@ -18,9 +23,10 @@ class Settings(BaseSettings):
     # LLM backend switch 
     # "hf_inference_api": free HuggingFace Inference API, needs a free HF_TOKEN, no local GPU needed
     # "local_transformers": fully offline, runs entirely on your machine/container
-    LLM_BACKEND: str = "gemini"
+    LLM_BACKEND: str = "hf_inference_api"
     HF_TOKEN: str = ""
-    GOOGLE_API_KEY = os.getenv('GOOGLE_API_KEY')
+    GOOGLE_API_KEY:str = ""
+    GEMINI_MODEL: str = "gemini-3.6-flash"
     HF_LLM_MODEL: str = "Qwen/Qwen2.5-7B-Instruct"          # used if LLM_BACKEND=hf_inference_api
     LOCAL_LLM_MODEL: str = "Qwen/Qwen2.5-1.5B-Instruct"      # used if LLM_BACKEND=local_transformers
 
@@ -31,8 +37,8 @@ class Settings(BaseSettings):
     CHILD_CHUNK_OVERLAP: int = 50
 
     # Retrieval
-    RETRIEVE_TOP_K: int = 20      # candidates pulled from hybrid RRF search
-    RERANK_TOP_N: int = 6         # kept after cross-encoder reranking
+    RETRIEVE_TOP_K: int = 10      # candidates pulled from hybrid RRF search
+    RERANK_TOP_N: int = 3         # kept after cross-encoder reranking
     MIN_RELEVANT_CHUNKS: int = 1  # below this, CRAG routes to "insufficient context"
     MAX_QUERY_REFINEMENTS: int = 2
 

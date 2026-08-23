@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from pydantic import BaseModel
 
-from configs import settings
+from config import settings
 
 # Optional LangSmith tracing — only activates if these env vars are set.
 # LangSmith is a free-tier hosted service (not local), so this is opt-in.

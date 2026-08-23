@@ -18,9 +18,10 @@ import fitz  # PyMuPDF
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from fastembed import SparseTextEmbedding
-from qdrant_client import QdrantClient, models
+from qdrant_client import models 
+from vector_store import qdrant
 
-from configs import settings
+from config import settings
 
 
 # Models (loaded once, reused across requests) these are loaded from the configs.py file and are used for embedding and chunking the text data. ones refer configs.py for the settings of the models and chunking parameters.
@@ -37,8 +38,6 @@ parent_splitter = RecursiveCharacterTextSplitter(
 child_splitter = RecursiveCharacterTextSplitter(
     chunk_size=settings.CHILD_CHUNK_SIZE, chunk_overlap=settings.CHILD_CHUNK_OVERLAP)   
 
-# declare the Qdrant client using the settings from configs.py
-qdrant = QdrantClient(url=settings.QDRANT_URL)
 
 # declare the parent store path using the settings from configs.py
 PARENT_STORE_PATH = Path(settings.UPLOAD_DIR) / "parent_store.json"
