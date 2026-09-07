@@ -2,20 +2,23 @@
 LLM factory. Two free backends, switched via LLM_BACKEND env variable
 to switch b/w models just change the variable - LLM_BACKEND in config.py file
 
-  hf_inference_api  -> HuggingFace's free serverless Inference API.
-                       No GPU needed, but requires a free HF account + token
-                       (huggingface.co/settings/tokens). Rate-limited on the free tier.
+  hf_inference_api   -> HuggingFace's free serverless Inference API.
+                        No GPU needed, but requires a free HF account + token
+                        (huggingface.co/settings/tokens). Rate-limited on the free tier.
 
   local_transformers -> Fully offline, runs the model inside this container/machine.
-                        No token needed. Needs enough RAM/VRAM for the chosen model
-                        (defaults to a small 1.5B model so it runs on modest hardware).
+                         No token needed. Needs enough RAM/VRAM for the chosen model
+                         (defaults to a small 1.5B model so it runs on modest hardware).
 """
 
-#get_llm() — factory that returns either an HF Inference API chat model or a local transformers pipeline, based on the LLM_BACKEND setting. Called once; the result (llm) is reused everywhere.
+# get_llm() — factory that returns either an HF Inference API chat model or a local transformers pipeline, based on the LLM_BACKEND setting. Called once; the result (llm) is reused everywhere.
 
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint, HuggingFacePipeline
 from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
+
+from huggingface_hub import hf_hub_download
+from langchain_community.chat_models import ChatLlamaCpp
 
 from config import settings
 
@@ -27,7 +30,7 @@ def get_llm():
                 "LLM_BACKEND=gemini requires GOOGLE_API_KEY to be set in your environment/settings."
             )
         return ChatGoogleGenerativeAI(
-            model=getattr(settings, "GEMINI_MODEL", "gemini-3.6-flash"),  # e.g. "gemini-1.5-flash" or your target model ID
+            model=getattr(settings, "GEMINI_MODEL", "gemini-2.5-flash"),
             google_api_key=settings.GOOGLE_API_KEY,
             temperature=0.1,
             max_output_tokens=800,
@@ -49,9 +52,14 @@ def get_llm():
         return ChatHuggingFace(llm=endpoint)
 
     elif settings.LLM_BACKEND == "local_transformers":
-        tokenizer = AutoTokenizer.from_pretrained(settings.LOCAL_LLM_MODEL)
+        tokenizer = AutoTokenizer.from_pretrained(
+            settings.LOCAL_LLM_MODEL, 
+            local_files_only=True
+        )
         model = AutoModelForCausalLM.from_pretrained(
-            settings.LOCAL_LLM_MODEL, device_map="auto"
+            settings.LOCAL_LLM_MODEL, 
+            device_map="auto",
+            local_files_only=True
         )
         pipe = pipeline(
             model=model,
@@ -62,14 +70,29 @@ def get_llm():
         )
         return ChatHuggingFace(llm=HuggingFacePipeline(pipeline=pipe))
 
-    raise ValueError(f"unknown llm {settings.LLM_BACKEND}")
+    elif settings.LLM_BACKEND == "local_gguf":
+        model_path = hf_hub_download(
+            repo_id=settings.LOCAL_LLM_GGUF_REPO,
+            filename=settings.LOCAL_LLM_GGUF_FILE,
+            local_files_only=True,
+        )
+        return ChatLlamaCpp(
+            model_path=model_path,
+            n_gpu_layers=getattr(settings, "LOCAL_LLM_GPU_LAYERS", 0),
+            n_ctx=settings.LOCAL_LLM_CTX,
+            n_threads=settings.LOCAL_LLM_THREADS,
+            temperature=0.1,
+            max_tokens=800,
+            verbose=False,
+        )
 
+    raise ValueError(f"unknown llm {settings.LLM_BACKEND}")
 
 
 def extract_text(response) -> str:
     """
     Normalize an LLM response's .content to a plain string.
- 
+
     HuggingFace backends always return .content as a str. Gemini (via
     ChatGoogleGenerativeAI) sometimes returns .content as a list of parts
     instead — e.g. [{"type": "text", "text": "..."}] or ["...", "..."].

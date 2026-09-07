@@ -1,5 +1,4 @@
 from pydantic_settings import BaseSettings
-import os
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -23,12 +22,27 @@ class Settings(BaseSettings):
     # LLM backend switch 
     # "hf_inference_api": free HuggingFace Inference API, needs a free HF_TOKEN, no local GPU needed
     # "local_transformers": fully offline, runs entirely on your machine/container
-    LLM_BACKEND: str = "hf_inference_api"
+    LLM_BACKEND: str = "gemini"
     HF_TOKEN: str = ""
     GOOGLE_API_KEY:str = ""
     GEMINI_MODEL: str = "gemini-3.6-flash"
     HF_LLM_MODEL: str = "Qwen/Qwen2.5-7B-Instruct"          # used if LLM_BACKEND=hf_inference_api
     LOCAL_LLM_MODEL: str = "Qwen/Qwen2.5-1.5B-Instruct"      # used if LLM_BACKEND=local_transformers
+
+    # GGUF model settings — downloaded automatically and cached on first run
+    LOCAL_LLM_GGUF_REPO: str = "Qwen/Qwen2.5-1.5B-Instruct-GGUF"
+    LOCAL_LLM_GGUF_FILE: str = "qwen2.5-1.5b-instruct-q4_k_m.gguf"
+    LOCAL_LLM_CTX: int = 4096       # context window; lower this (e.g. 2048) if RAM is tight
+    LOCAL_LLM_THREADS: int = 4      # set to roughly your CPU's physical core count
+
+    LLM_BACKEND = "local_gguf"
+
+    # 3B Model configuration (Fits 100% inside 4GB VRAM)
+    LOCAL_LLM_GGUF_REPO = "Qwen/Qwen2.5-3B-Instruct-GGUF"
+    LOCAL_LLM_GGUF_FILE = "qwen2.5-3b-instruct-q4_k_m.gguf"
+    LOCAL_LLM_CTX = 4096
+    LOCAL_LLM_GPU_LAYERS: int = -1
+    LOCAL_LLM_THREADS = 4
 
      #Chunking (Parent-Child / Small-to-Big)
     PARENT_CHUNK_SIZE: int = 2000
