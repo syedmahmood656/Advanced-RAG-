@@ -1,4 +1,4 @@
-version: "3.9"
+
 
 services:
   qdrant:
@@ -13,8 +13,7 @@ services:
 
   backend:
     build:
-      context: .
-      dockerfile: backend/Dockerfile
+      context: ./backend
     container_name: rag-backend
     ports:
       - "8000:8000"
@@ -31,7 +30,8 @@ services:
       - LANGCHAIN_API_KEY=${LANGCHAIN_API_KEY:-}
       - LANGCHAIN_PROJECT=${LANGCHAIN_PROJECT:-notebooklm-rag}
     volumes:
-      - ./backend/data:/app/data       # uploaded PDFs/TXTs persist here
+      - ./backend/data:/app/data
+      - hf_cache:/root/.cache/huggingface
     depends_on:
       - qdrant
     networks:
@@ -53,3 +53,6 @@ services:
 networks:
   rag-net:
     driver: bridge
+
+volumes:
+  hf_cache:

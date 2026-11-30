@@ -157,4 +157,23 @@ def index_document(file_path : str, source_name : str) -> Dict:
         qdrant.upsert(collection_name=settings.COLLECTION_NAME, points=points)
 
     return {"source": source_name, "parents_indexed": len(parents), "children_indexed": len(children)}
-    
+
+
+def clear_all_documents() -> None:
+    """Wipe everything: Qdrant vectors, parent store, and uploaded files."""
+    # 1. Drop the Qdrant collection (all child-chunk vectors)
+    existing = [c.name for c in qdrant.get_collections().collections]
+    if settings.COLLECTION_NAME in existing:
+        qdrant.delete_collection(settings.COLLECTION_NAME)
+
+    # 2. Remove the parent chunk store
+    if PARENT_STORE_PATH.exists():
+        PARENT_STORE_PATH.unlink()
+
+    # 3. Remove the uploaded raw files
+    for f in Path(settings.UPLOAD_DIR).glob("*"):
+        if f.suffix.lower() in {".pdf", ".txt"}:
+            f.unlink()
+
+    # 4. Recreate an empty collection so searches don't error
+    ensure_collection()

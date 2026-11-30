@@ -194,7 +194,7 @@ def generate(state: RAGState) -> RAGState:
         state["answer"] = llm.invoke(prompt).content
         
     state["citations"] = [
-        {"source": p["source"], "excerpt": p["text"][:300], "full_text": p["text"][:1200]}
+        {"source": p["source"], "excerpt": p["text"][:300], "full_text": p["text"]}
         for p in seen_parents.values()
     ]    
     state["status"] = "answered"
@@ -278,4 +278,11 @@ def ask(question: str) -> Dict:
         "retries": 0,
         "status": "",
     })
-    return {"answer": result["answer"], "citations": result["citations"], "status": result["status"]}
+    # "retries" / "final_query" are extra diagnostics used by eval/run_eval.py (the UI ignores them)
+    return {
+        "answer": result["answer"],
+        "citations": result["citations"],
+        "status": result["status"],
+        "retries": result["retries"],
+        "final_query": result["question"],
+    }

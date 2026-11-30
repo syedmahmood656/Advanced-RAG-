@@ -1,0 +1,7 @@
+{"id": "q12", "ok": true, "method": "rule", "output_hash": "784ebdfef8878d44", "judge_model": null, "judged_at": "2026-11-12T15:30:59+00:00", "scores": {"refused": true, "false_refusal": true, "answer_correctness": 0.0, "verdict": "incorrect", "note": "pipeline refused although the answer is in the corpus"}}
+{"id": "q14", "ok": true, "method": "rule", "output_hash": "f571a50816a5fd4f", "judge_model": null, "judged_at": "2026-11-12T15:30:59+00:00", "scores": {"refused": true, "false_refusal": true, "answer_correctness": 0.0, "verdict": "incorrect", "note": "pipeline refused although the answer is in the corpus"}}
+{"id": "u01", "ok": true, "method": "rule", "output_hash": "360121ef9b0943e6", "judge_model": null, "judged_at": "2026-11-12T15:30:59+00:00", "scores": {"refused": true, "refusal_correct": true}}
+{"id": "u02", "ok": true, "method": "rule", "output_hash": "a71979c06a225ae9", "judge_model": null, "judged_at": "2026-11-12T15:30:59+00:00", "scores": {"refused": true, "refusal_correct": true}}
+{"id": "u03", "ok": true, "method": "rule", "output_hash": "e26b8153c5482e97", "judge_model": null, "judged_at": "2026-11-12T15:30:59+00:00", "scores": {"refused": true, "refusal_correct": true}}
+{"id": "q01", "ok": false, "output_hash": "4e686f07cf160eaf", "error": "gave up after 2 attempts: 429 rate limited: Provider returned error", "judged_at": "2026-11-12T19:14:37+00:00"}
+{"id": "q02", "ok": false, "output_hash": "93159e65f6ae391a", "error": "gave up after 2 attempts: 429 rate limited: Provider returned error", "judged_at": "2026-11-12T19:15:41+00:00"}

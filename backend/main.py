@@ -14,7 +14,7 @@ if settings.LANGCHAIN_TRACING_V2 and settings.LANGCHAIN_API_KEY:
     os.environ["LANGCHAIN_API_KEY"] = settings.LANGCHAIN_API_KEY
     os.environ["LANGCHAIN_PROJECT"] = settings.LANGCHAIN_PROJECT
 
-from ingestion import index_document, list_sources, ensure_collection
+from ingestion import index_document, list_sources, ensure_collection, clear_all_documents
 from rag_graph import ask
 
 app = FastAPI(title="NotebookLM-style RAG API")
@@ -46,6 +46,11 @@ async def upload_document(file: UploadFile = File(...)):
 @app.get("/documents")
 def get_documents():
     return {"sources": list_sources()}
+
+@app.delete("/documents")
+def delete_documents():
+    clear_all_documents()
+    return {"status": "cleared"}
 
 
 @app.post("/chat")

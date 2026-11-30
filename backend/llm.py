@@ -85,6 +85,19 @@ def get_llm():
             max_tokens=800,
             verbose=False,
         )
+    elif settings.LLM_BACKEND == "openrouter":
+        from langchain_openai import ChatOpenAI
+        if not settings.OPENROUTER_API_KEY:
+            raise RuntimeError("LLM_BACKEND=openrouter requires OPENROUTER_API_KEY in backend/.env")
+        return ChatOpenAI(
+            model=settings.OPENROUTER_MODEL,
+            api_key=settings.OPENROUTER_API_KEY,
+            base_url=settings.OPENROUTER_BASE_URL,
+            temperature=0.1,
+            max_tokens=800,
+            max_retries=1,   # the library default is 2, and every retry spends free-tier quota
+            timeout=120,
+        )
 
     raise ValueError(f"unknown llm {settings.LLM_BACKEND}")
 

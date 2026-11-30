@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     LOCAL_LLM_CTX: int = 4096       # context window; lower this (e.g. 2048) if RAM is tight
     LOCAL_LLM_THREADS: int = 4      # set to roughly your CPU's physical core count
 
-    LLM_BACKEND = "local_gguf"
+    LLM_BACKEND = "openrouter"   # was "local_gguf"
 
     # 3B Model configuration (Fits 100% inside 4GB VRAM)
     LOCAL_LLM_GGUF_REPO = "Qwen/Qwen2.5-3B-Instruct-GGUF"
@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     LANGCHAIN_PROJECT: str = "notebooklm-rag" 
     
     class Config:
-        env_file = ".env"
+        env_file = ".env"   
+    
+    OPENROUTER_API_KEY: str = ""
 
+    OPENROUTER_MODEL: str = "google/gemma-4-31b-it:free"
+    OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
 settings = Settings()
